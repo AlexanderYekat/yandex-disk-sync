@@ -69,7 +69,11 @@
   - Implement callback mechanism to trigger transfers via SyncCoordinator
   - _Requirements: 1.1, 1.4_
 
-- [ ] 6. Implement Yandex.Disk folder monitoring
+- [x] 6. Implement Yandex.Disk folder monitoring
+
+
+
+
   - Create YandexMonitor class with polling mechanism
   - Implement threaded polling loop with configurable interval (check_interval from config)
   - Track previously seen files using set to detect new additions
