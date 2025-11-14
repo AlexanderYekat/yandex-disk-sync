@@ -63,7 +63,13 @@
   - Map local file paths to corresponding Yandex paths based on sync pairs
   - _Requirements: 1.1, 1.4_
 
-- [ ] 5. Implement Yandex.Disk folder monitoring
+- [x] 5. Implement Yandex.Disk folder monitoring
+
+
+
+
+
+
   - Create YandexMonitor struct in internal/monitor package with YandexClient reference
   - Implement NewYandexMonitor constructor with sync pairs, callback, and interval parameters
   - Create knownFiles map[string]bool with sync.Mutex for thread-safe access
