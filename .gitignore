@@ -42,3 +42,7 @@ ENV/
 # OS
 .DS_Store
 Thumbs.db
+
+#
+yadisk-sync.exe
+go.sum
