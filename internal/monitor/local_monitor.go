@@ -33,6 +33,7 @@ func NewLocalMonitor(syncPairs []config.SyncPair, callback func(string, string))
 	}
 
 	// Add all sync pair folders and their subdirectories to the watcher
+	// This will NOT trigger callbacks for existing files, only for new ones
 	for _, pair := range syncPairs {
 		if err := lm.addRecursive(pair.LocalFolder); err != nil {
 			watcher.Close()
@@ -60,8 +61,39 @@ func (lm *LocalMonitor) addRecursive(path string) error {
 
 // Start begins monitoring local folders in a goroutine
 func (lm *LocalMonitor) Start() error {
+	// Do initial scan of existing files
+	lm.initialScan()
+	
 	go lm.processEvents()
 	return nil
+}
+
+// initialScan scans all local folders and processes existing files
+func (lm *LocalMonitor) initialScan() {
+	for _, pair := range lm.syncPairs {
+		// Check if this direction is enabled
+		if pair.Direction != "to_yandex" && pair.Direction != "both" {
+			continue
+		}
+		
+		// Walk through the local folder
+		filepath.Walk(pair.LocalFolder, func(path string, info os.FileInfo, err error) error {
+			if err != nil {
+				return nil // Skip errors
+			}
+			
+			// Only process files, not directories
+			if !info.IsDir() {
+				// Map to Yandex path and trigger callback
+				yandexPath, shouldSync := lm.mapToYandexPath(path)
+				if yandexPath != "" && shouldSync {
+					lm.callback(path, yandexPath)
+				}
+			}
+			
+			return nil
+		})
+	}
 }
 
 // Stop stops the local monitor and closes the watcher
