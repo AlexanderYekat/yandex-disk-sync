@@ -2,11 +2,14 @@ package client
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ilyabrin/disk"
@@ -15,6 +18,7 @@ import (
 // YandexClient wraps the Yandex.Disk API client
 type YandexClient struct {
 	client *disk.Client
+	token  string
 }
 
 // NewYandexClient creates a new YandexClient with the provided OAuth token
@@ -22,18 +26,39 @@ func NewYandexClient(token string) *YandexClient {
 	client := disk.New(token)
 	return &YandexClient{
 		client: client,
+		token:  token,
 	}
 }
 
-// CheckToken validates the OAuth token by checking disk info
+// CheckToken validates the OAuth token by making a direct API call
 func (yc *YandexClient) CheckToken(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	_, errResp := yc.client.Disk.Info(ctx, nil)
-	if errResp != nil {
-		return fmt.Errorf("token validation failed: %s", errResp.Message)
+	// Make a direct HTTP request to validate the token
+	req, err := http.NewRequestWithContext(ctx, "GET", "https://cloud-api.yandex.net/v1/disk", nil)
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
 	}
+
+	// Set the authorization header with the token
+	req.Header.Set("Authorization", "OAuth "+yc.token)
+
+	resp, err := yc.client.HTTPClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to validate token: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == 401 {
+		return fmt.Errorf("invalid or expired token")
+	}
+	
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("token validation failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
 	return nil
 }
 
@@ -42,11 +67,33 @@ func (yc *YandexClient) UploadFile(ctx context.Context, localPath, yandexPath st
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	// Get upload link - we'll add overwrite as query parameter to the path
-	pathWithOverwrite := yandexPath + "?overwrite=true"
-	link, errResp := yc.client.Resources.GetUploadLink(ctx, pathWithOverwrite)
-	if errResp != nil {
-		return fmt.Errorf("failed to get upload link: %s", errResp.Message)
+	// Build the API URL with overwrite parameter
+	apiURL := "https://cloud-api.yandex.net/v1/disk/resources/upload?path=" + url.QueryEscape(yandexPath) + "&overwrite=true"
+	
+	// Make direct HTTP request to get upload link
+	req, err := http.NewRequestWithContext(ctx, "GET", apiURL, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Authorization", "OAuth "+yc.token)
+
+	resp, err := yc.client.HTTPClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to get upload link: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("failed to get upload link (status %d): %s", resp.StatusCode, string(body))
+	}
+
+	// Parse the response to get the upload URL
+	var linkResp struct {
+		Href string `json:"href"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&linkResp); err != nil {
+		return fmt.Errorf("failed to parse upload link response: %w", err)
 	}
 
 	// Open the local file
@@ -57,19 +104,19 @@ func (yc *YandexClient) UploadFile(ctx context.Context, localPath, yandexPath st
 	defer file.Close()
 
 	// Upload file to the link
-	req, err := http.NewRequestWithContext(ctx, "PUT", link.Href, file)
+	uploadReq, err := http.NewRequestWithContext(ctx, "PUT", linkResp.Href, file)
 	if err != nil {
 		return fmt.Errorf("failed to create upload request: %w", err)
 	}
 
-	resp, err := yc.client.HTTPClient.Do(req)
+	uploadResp, err := yc.client.HTTPClient.Do(uploadReq)
 	if err != nil {
 		return fmt.Errorf("failed to upload file: %w", err)
 	}
-	defer resp.Body.Close()
+	defer uploadResp.Body.Close()
 
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("upload failed with status: %d", resp.StatusCode)
+	if uploadResp.StatusCode < 200 || uploadResp.StatusCode >= 300 {
+		return fmt.Errorf("upload failed with status: %d", uploadResp.StatusCode)
 	}
 
 	return nil
@@ -80,10 +127,33 @@ func (yc *YandexClient) DownloadFile(ctx context.Context, yandexPath, localPath 
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 
-	// Get download link
-	link, errResp := yc.client.Resources.DownloadURL(ctx, yandexPath, nil)
-	if errResp != nil {
-		return fmt.Errorf("failed to get download link: %s", errResp.Message)
+	// Build the API URL to get download link
+	apiURL := "https://cloud-api.yandex.net/v1/disk/resources/download?path=" + url.QueryEscape(yandexPath)
+	
+	// Make direct HTTP request to get download link
+	req, err := http.NewRequestWithContext(ctx, "GET", apiURL, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("Authorization", "OAuth "+yc.token)
+
+	resp, err := yc.client.HTTPClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("failed to get download link: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return fmt.Errorf("failed to get download link (status %d): %s", resp.StatusCode, string(body))
+	}
+
+	// Parse the response to get the download URL
+	var linkResp struct {
+		Href string `json:"href"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&linkResp); err != nil {
+		return fmt.Errorf("failed to parse download link response: %w", err)
 	}
 
 	// Ensure the directory exists
@@ -93,19 +163,19 @@ func (yc *YandexClient) DownloadFile(ctx context.Context, yandexPath, localPath 
 	}
 
 	// Download file from the link
-	req, err := http.NewRequestWithContext(ctx, "GET", link.Href, nil)
+	downloadReq, err := http.NewRequestWithContext(ctx, "GET", linkResp.Href, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create download request: %w", err)
 	}
 
-	resp, err := yc.client.HTTPClient.Do(req)
+	downloadResp, err := yc.client.HTTPClient.Do(downloadReq)
 	if err != nil {
 		return fmt.Errorf("failed to download file: %w", err)
 	}
-	defer resp.Body.Close()
+	defer downloadResp.Body.Close()
 
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return fmt.Errorf("download failed with status: %d", resp.StatusCode)
+	if downloadResp.StatusCode < 200 || downloadResp.StatusCode >= 300 {
+		return fmt.Errorf("download failed with status: %d", downloadResp.StatusCode)
 	}
 
 	// Create local file
@@ -116,7 +186,7 @@ func (yc *YandexClient) DownloadFile(ctx context.Context, yandexPath, localPath 
 	defer file.Close()
 
 	// Copy content to file
-	_, err = io.Copy(file, resp.Body)
+	_, err = io.Copy(file, downloadResp.Body)
 	if err != nil {
 		return fmt.Errorf("failed to write file content: %w", err)
 	}
@@ -147,24 +217,79 @@ func (yc *YandexClient) CreateFolder(ctx context.Context, yandexPath string) err
 
 // FileExists checks if a file or folder exists on Yandex.Disk
 func (yc *YandexClient) FileExists(ctx context.Context, yandexPath string) bool {
-	_, errResp := yc.client.Resources.Meta(ctx, yandexPath, nil)
-	return errResp == nil
+	// Make direct HTTP request to check if file exists
+	apiURL := "https://cloud-api.yandex.net/v1/disk/resources?path=" + url.QueryEscape(yandexPath)
+	
+	req, err := http.NewRequestWithContext(ctx, "GET", apiURL, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Authorization", "OAuth "+yc.token)
+
+	resp, err := yc.client.HTTPClient.Do(req)
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+
+	// File exists if we get a 200 status
+	return resp.StatusCode == 200
 }
 
 // ListFiles lists all files in a Yandex.Disk folder
 func (yc *YandexClient) ListFiles(ctx context.Context, yandexPath string) ([]string, error) {
-	resource, errResp := yc.client.Resources.Meta(ctx, yandexPath, nil)
-	if errResp != nil {
-		return nil, fmt.Errorf("failed to get folder resource: %s", errResp.Message)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+
+	// Use direct HTTP request to avoid library issues with Cyrillic paths
+	// Properly URL-encode the path parameter
+	apiURL := fmt.Sprintf("https://cloud-api.yandex.net/v1/disk/resources?path=%s&limit=1000", url.QueryEscape(yandexPath))
+	req, err := http.NewRequestWithContext(ctx, "GET", apiURL, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	req.Header.Set("Authorization", "OAuth "+yc.token)
+
+	resp, err := yc.client.HTTPClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list files: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == 404 {
+		return []string{}, nil // Folder doesn't exist, return empty list
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		body, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("list files failed with status %d: %s", resp.StatusCode, string(body))
+	}
+
+	// Parse the JSON response
+	var result struct {
+		Embedded struct {
+			Items []struct {
+				Type string `json:"type"`
+				Path string `json:"path"`
+			} `json:"items"`
+		} `json:"_embedded"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 
 	var files []string
-	if resource.Embedded != nil && resource.Embedded.Items != nil {
-		for _, item := range resource.Embedded.Items {
-			// Only include files, not folders
-			if item.Type == "file" {
-				files = append(files, item.Path)
+	for _, item := range result.Embedded.Items {
+		// Only include files, not folders
+		if item.Type == "file" {
+			// Remove "disk:" prefix if present
+			path := item.Path
+			if strings.HasPrefix(path, "disk:") {
+				path = strings.TrimPrefix(path, "disk:")
 			}
+			files = append(files, path)
 		}
 	}
 

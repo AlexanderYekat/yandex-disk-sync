@@ -115,14 +115,15 @@ func (lm *LocalMonitor) handleCreate(path string) {
 	}
 
 	// It's a file, map it to the corresponding Yandex path
-	yandexPath := lm.mapToYandexPath(path)
-	if yandexPath != "" {
+	yandexPath, shouldSync := lm.mapToYandexPath(path)
+	if yandexPath != "" && shouldSync {
 		lm.callback(path, yandexPath)
 	}
 }
 
 // mapToYandexPath maps a local file path to its corresponding Yandex path
-func (lm *LocalMonitor) mapToYandexPath(localPath string) string {
+// Returns the Yandex path and a boolean indicating if this direction should be synced
+func (lm *LocalMonitor) mapToYandexPath(localPath string) (string, bool) {
 	// Normalize the local path
 	localPath = filepath.Clean(localPath)
 
@@ -132,6 +133,11 @@ func (lm *LocalMonitor) mapToYandexPath(localPath string) string {
 		
 		// Check if the file is within this sync pair's local folder
 		if strings.HasPrefix(localPath, cleanLocalFolder) {
+			// Check if this direction is enabled
+			if pair.Direction != "to_yandex" && pair.Direction != "both" {
+				return "", false
+			}
+			
 			// Get the relative path from the local folder
 			relPath, err := filepath.Rel(cleanLocalFolder, localPath)
 			if err != nil {
@@ -148,9 +154,9 @@ func (lm *LocalMonitor) mapToYandexPath(localPath string) string {
 			}
 			yandexPath += relPath
 
-			return yandexPath
+			return yandexPath, true
 		}
 	}
 
-	return ""
+	return "", false
 }

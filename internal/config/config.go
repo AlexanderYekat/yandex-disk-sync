@@ -9,17 +9,19 @@ import (
 
 // Config represents the application configuration
 type Config struct {
-	YandexToken   string     `json:"yandex_token"`
-	SyncPairs     []SyncPair `json:"sync_pairs"`
-	CheckInterval int        `json:"check_interval"`
-	RetryDelay    int        `json:"retry_delay"`
-	LogFile       string     `json:"log_file"`
+	YandexToken     string     `json:"yandex_token"`
+	SyncPairs       []SyncPair `json:"sync_pairs"`
+	CheckInterval   int        `json:"check_interval"`
+	RetryDelay      int        `json:"retry_delay"`
+	FileStableTime  int        `json:"file_stable_time"`
+	LogFile         string     `json:"log_file"`
 }
 
 // SyncPair represents a pair of folders to synchronize
 type SyncPair struct {
 	LocalFolder  string `json:"local_folder"`
 	YandexFolder string `json:"yandex_folder"`
+	Direction    string `json:"direction"` // "to_yandex", "to_local", or "both"
 }
 
 // LoadConfig reads and unmarshals the JSON configuration file
@@ -69,6 +71,9 @@ func ValidateConfig(config *Config) error {
 	if config.RetryDelay <= 0 {
 		config.RetryDelay = 10
 	}
+	if config.FileStableTime < 0 {
+		config.FileStableTime = 5
+	}
 	if config.LogFile == "" {
 		config.LogFile = "sync.log"
 	}
@@ -100,6 +105,15 @@ func validateSyncPair(pair *SyncPair, index int) error {
 	// Validate Yandex folder path format
 	if !strings.HasPrefix(pair.YandexFolder, "/") {
 		return fmt.Errorf("sync_pairs[%d]: yandex_folder must start with '/': %s", index, pair.YandexFolder)
+	}
+
+	// Validate direction field (default to "both" if not specified)
+	if pair.Direction == "" {
+		pair.Direction = "both"
+	}
+	validDirections := map[string]bool{"to_yandex": true, "to_local": true, "both": true}
+	if !validDirections[pair.Direction] {
+		return fmt.Errorf("sync_pairs[%d]: direction must be 'to_yandex', 'to_local', or 'both': got '%s'", index, pair.Direction)
 	}
 
 	return nil

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -62,13 +63,21 @@ func main() {
 	for i, pair := range cfg.SyncPairs {
 		syncLogger.Info(fmt.Sprintf("Checking sync pair %d: %s <-> %s", i+1, pair.LocalFolder, pair.YandexFolder))
 		
-		// Check if Yandex folder exists, create if not
+		// Check if Yandex folder exists
 		if !yandexClient.FileExists(ctx, pair.YandexFolder) {
 			syncLogger.Info(fmt.Sprintf("Creating Yandex folder: %s", pair.YandexFolder))
 			if err := yandexClient.CreateFolder(ctx, pair.YandexFolder); err != nil {
-				syncLogger.Error(fmt.Sprintf("Failed to create Yandex folder: %v", err))
-				os.Exit(1)
+				// Ignore conflict errors (folder already exists)
+				if !strings.Contains(err.Error(), "Conflict") && !strings.Contains(err.Error(), "already exists") {
+					syncLogger.Error(fmt.Sprintf("Failed to create Yandex folder: %v", err))
+					os.Exit(1)
+				}
+				syncLogger.Info(fmt.Sprintf("Yandex folder already exists: %s", pair.YandexFolder))
+			} else {
+				syncLogger.Info(fmt.Sprintf("Created Yandex folder: %s", pair.YandexFolder))
 			}
+		} else {
+			syncLogger.Info(fmt.Sprintf("Yandex folder exists: %s", pair.YandexFolder))
 		}
 	}
 	syncLogger.Info("All sync pairs validated")
@@ -79,11 +88,18 @@ func main() {
 	// Initialize SyncCoordinator
 	syncCoordinator := coordinator.NewSyncCoordinator(yandexClient, syncLogger, cfg.RetryDelay)
 
-	// Create transfer callbacks that use WaitGroup
+	// Create transfer callbacks that use WaitGroup and respect file_stable_time
 	localToYandexCallback := func(localPath, yandexPath string) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			
+			// Wait for file to stabilize before transferring
+			if cfg.FileStableTime > 0 {
+				syncLogger.Info(fmt.Sprintf("Waiting %d seconds for file to stabilize: %s", cfg.FileStableTime, localPath))
+				time.Sleep(time.Duration(cfg.FileStableTime) * time.Second)
+			}
+			
 			if err := syncCoordinator.TransferToYandex(ctx, localPath, yandexPath); err != nil {
 				syncLogger.Error(fmt.Sprintf("Transfer to Yandex failed: %v", err))
 			}
@@ -94,6 +110,13 @@ func main() {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			
+			// Wait for file to stabilize before transferring
+			if cfg.FileStableTime > 0 {
+				syncLogger.Info(fmt.Sprintf("Waiting %d seconds for file to stabilize: %s", cfg.FileStableTime, yandexPath))
+				time.Sleep(time.Duration(cfg.FileStableTime) * time.Second)
+			}
+			
 			if err := syncCoordinator.TransferToLocal(ctx, yandexPath, localPath); err != nil {
 				syncLogger.Error(fmt.Sprintf("Transfer to local failed: %v", err))
 			}
@@ -115,7 +138,7 @@ func main() {
 
 	// Initialize and start YandexMonitor
 	syncLogger.Info("Starting Yandex.Disk folder monitoring...")
-	yandexMonitor := monitor.NewYandexMonitor(yandexClient, cfg.SyncPairs, yandexToLocalCallback, cfg.CheckInterval)
+	yandexMonitor := monitor.NewYandexMonitor(yandexClient, cfg.SyncPairs, yandexToLocalCallback, cfg.CheckInterval, syncLogger)
 	yandexMonitor.Start()
 	syncLogger.Info("Yandex.Disk folder monitoring started")
 

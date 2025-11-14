@@ -58,11 +58,23 @@ func (sc *SyncCoordinator) TransferToYandex(ctx context.Context, localPath, yand
 		return fmt.Errorf("upload failed after retries: %w", err)
 	}
 
-	// Verify file was uploaded successfully
+	// Verify file was uploaded successfully with retry
 	verifyCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	
-	if !sc.client.FileExists(verifyCtx, yandexPath) {
+	verified := false
+	for attempt := 0; attempt < 5; attempt++ {
+		if sc.client.FileExists(verifyCtx, yandexPath) {
+			verified = true
+			break
+		}
+		// Wait a bit before retrying (Yandex might need time to process)
+		if attempt < 4 {
+			time.Sleep(time.Second)
+		}
+	}
+	
+	if !verified {
 		sc.logger.Error(fmt.Sprintf("File verification failed after upload: %s", yandexPath))
 		return fmt.Errorf("file verification failed: file not found on Yandex.Disk")
 	}
