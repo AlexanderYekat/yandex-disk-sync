@@ -32,7 +32,13 @@
   - Implement ListFiles method for folder monitoring
   - _Requirements: 1.1, 1.2, 1.5, 2.1, 2.2, 2.5, 3.2, 3.4_
 
-- [ ] 3. Implement logging system
+- [x] 3. Implement logging system
+
+
+
+
+
+
   - Create SyncLogger struct in internal/logger package with log.Logger and file handle
   - Implement NewSyncLogger constructor that opens log file
   - Configure io.MultiWriter for dual output (console and file)
