@@ -129,7 +129,11 @@
   - Add usage instructions (installation, configuration, running)
   - _Requirements: 3.1_
 
-- [ ]* 10. Create integration tests
+- [-] 10. Create integration tests
+
+
+
+
   - Write test for local-to-Yandex transfer flow (create file, verify upload, verify deletion)
   - Write test for Yandex-to-local transfer flow (create file, verify download, verify deletion)
   - Write test for multiple sync pairs working simultaneously
