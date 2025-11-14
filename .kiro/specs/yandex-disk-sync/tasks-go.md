@@ -98,7 +98,12 @@
   - Log all operations (transfer start, success, failure, deletion)
   - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3, 4.4_
 
-- [ ] 7. Implement graceful shutdown handling
+- [x] 7. Implement graceful shutdown handling
+
+
+
+
+
   - Create signal channel with signal.Notify for os.Interrupt and syscall.SIGTERM
   - Create root context with context.WithCancel
   - Create sync.WaitGroup to track active transfer operations

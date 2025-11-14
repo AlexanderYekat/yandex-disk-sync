@@ -44,5 +44,5 @@ ENV/
 Thumbs.db
 
 #
-yadisk-sync.exe
+*.exe
 go.sum
