@@ -1,17 +1,66 @@
 # Yandex Disk Sync System
 
-Система двусторонней синхронизации файлов между локальными папками и Яндекс.Диском.
+Система двусторонней синхронизации файлов между локальными папками и Яндекс.Диском, написанная на Go.
 
 ## Описание
 
 Автоматически отслеживает появление новых файлов в указанных папках и перемещает их между локальным компьютером и Яндекс.Диском. После успешной передачи файл удаляется из исходной папки.
 
+**Особенности:**
+- Двусторонняя синхронизация (локальная папка ↔ Яндекс.Диск)
+- Мониторинг нескольких пар папок одновременно
+- Автоматическая повторная попытка при ошибках
+- Graceful shutdown (корректное завершение при Ctrl+C)
+- Подробное логирование всех операций
+- Низкое потребление ресурсов
+
+## Требования
+
+- Go 1.19 или выше
+- Интернет-соединение для доступа к Яндекс.Диску
+- Права на чтение/запись в локальные папки
+- OAuth токен с правами доступа к Яндекс.Диску
+
 ## Установка
 
-1. Установите Python 3.8 или выше
-2. Установите зависимости:
+### Вариант 1: Скачать готовый бинарник
+
+Скачайте готовый исполняемый файл для вашей платформы из раздела Releases.
+
+### Вариант 2: Сборка из исходников
+
+1. Установите Go 1.19 или выше с https://golang.org/dl/
+
+2. Клонируйте репозиторий:
 ```bash
-pip install -r requirements.txt
+git clone <repository-url>
+cd yandex-disk-sync
+```
+
+3. Установите зависимости:
+```bash
+go mod download
+```
+
+4. Соберите программу:
+```bash
+go build -o yadisk-sync cmd/sync/main.go
+```
+
+### Кросс-компиляция для других платформ
+
+```bash
+# Для Windows (64-bit)
+GOOS=windows GOARCH=amd64 go build -o yadisk-sync.exe cmd/sync/main.go
+
+# Для Linux (64-bit)
+GOOS=linux GOARCH=amd64 go build -o yadisk-sync cmd/sync/main.go
+
+# Для macOS (64-bit Intel)
+GOOS=darwin GOARCH=amd64 go build -o yadisk-sync cmd/sync/main.go
+
+# Для macOS (ARM64 / Apple Silicon)
+GOOS=darwin GOARCH=arm64 go build -o yadisk-sync cmd/sync/main.go
 ```
 
 ## Настройка
@@ -68,18 +117,15 @@ copy config.example.json config.json
   "sync_pairs": [
     {
       "local_folder": "C:/Users/Username/Documents/Sync1",
-      "yandex_folder": "/sync/folder1",
-      "direction": "to_yandex"
+      "yandex_folder": "/sync/folder1"
     },
     {
       "local_folder": "C:/Users/Username/Documents/Sync2",
-      "yandex_folder": "/sync/folder2",
-      "direction": "to_local"
+      "yandex_folder": "/sync/folder2"
     }
   ],
   "check_interval": 10,
   "retry_delay": 10,
-  "file_stable_time": 10,
   "log_file": "logs/sync.log"
 }
 ```
@@ -89,45 +135,49 @@ copy config.example.json config.json
 - **yandex_token** (обязательно): OAuth токен для доступа к Яндекс.Диску
   - Получите на https://oauth.yandex.ru
   - Формат: строка, начинающаяся с `y0_AgAAAAA`
+  - Срок действия: 1 год
 
 - **sync_pairs** (обязательно): Массив пар папок для синхронизации
   - **local_folder**: Полный путь к локальной папке
     - Папка должна существовать до запуска программы
-    - Используйте прямые слеши `/` или двойные обратные `\\`
-    - Пример: `C:/Users/Username/Documents/Sync1`
+    - Windows: используйте прямые слеши `/` или двойные обратные `\\`
+    - Linux/macOS: используйте обычные пути Unix
+    - Примеры: 
+      - Windows: `C:/Users/Username/Documents/Sync1`
+      - Linux: `/home/username/sync1`
+      - macOS: `/Users/username/Documents/Sync1`
   - **yandex_folder**: Путь к папке на Яндекс.Диске
     - Начинается с `/`
     - Создается автоматически, если не существует
     - Пример: `/sync/folder1`
-  - **direction** (опционально, по умолчанию "both"): Направление синхронизации
-    - **"to_yandex"**: Только с компьютера на Яндекс.Диск (загрузка)
-    - **"to_local"**: Только с Яндекс.Диска на компьютер (скачивание)
-    - **"both"**: Двусторонняя синхронизация (по умолчанию)
 
 - **check_interval** (опционально, по умолчанию 10): Интервал проверки Яндекс.Диска в секундах
   - Как часто программа проверяет новые файлы на Яндекс.Диске
   - Рекомендуется: 5-30 секунд
+  - Меньшее значение = быстрее обнаружение, но больше запросов к API
 
 - **retry_delay** (опционально, по умолчанию 10): Задержка между повторными попытками при ошибке
   - Используется при сетевых ошибках или временных проблемах
+  - Максимум 3 попытки для каждой операции
   - Рекомендуется: 5-30 секунд
-
-- **file_stable_time** (обязательно): Время ожидания стабильности файла в секундах
-  - Программа ждет указанное время, чтобы убедиться, что файл полностью скопирован/создан
-  - Файл считается стабильным, если его размер не изменился за это время
-  - Предотвращает передачу файлов, которые еще формируются
-  - Рекомендуется: 5-15 секунд для небольших файлов, 30-60 для больших
 
 - **log_file** (опционально, по умолчанию "logs/sync.log"): Путь к файлу логов
   - Директория создается автоматически
   - Логи также выводятся в консоль
+  - Формат: `[TIMESTAMP] [LEVEL] message`
 
 ## Использование
 
 ### Запуск программы
 
+**Windows:**
+```cmd
+yadisk-sync.exe
+```
+
+**Linux/macOS:**
 ```bash
-python sync_main.py
+./yadisk-sync
 ```
 
 После запуска программа:
@@ -138,22 +188,22 @@ python sync_main.py
 
 ### Как работает синхронизация
 
-**Локальная папка → Яндекс.Диск (direction: "to_yandex"):**
+**Локальная папка → Яндекс.Диск:**
 - Создайте или скопируйте файл в локальную папку
-- Программа обнаружит файл и начнет отслеживать его размер
-- После того как размер файла не изменится в течение `file_stable_time` секунд, файл будет загружен на Яндекс.Диск
+- Программа обнаружит файл практически мгновенно (< 1 секунды)
+- Файл будет загружен на Яндекс.Диск в течение 5 секунд
 - После успешной загрузки файл удалится из локальной папки
-- Файлы, появляющиеся на Яндекс.Диске, игнорируются
 
-**Яндекс.Диск → Локальная папка (direction: "to_local"):**
+**Яндекс.Диск → Локальная папка:**
 - Загрузите файл в папку на Яндекс.Диске (через веб-интерфейс или приложение)
-- В течение 10 секунд (или `check_interval`) файл будет скачан в локальную папку
+- В течение `check_interval` секунд (по умолчанию 10) файл будет обнаружен
+- Файл будет скачан в локальную папку в течение 5 секунд
 - После успешного скачивания файл удалится с Яндекс.Диска
-- Файлы, появляющиеся в локальной папке, игнорируются
 
-**Двусторонняя синхронизация (direction: "both"):**
-- Работают оба направления одновременно
-- Файлы синхронизируются в обе стороны
+**Важно:**
+- Если файл с таким именем уже существует, он будет перезаписан
+- Программа работает только с файлами, директории игнорируются
+- Все операции логируются в консоль и файл логов
 
 ### Остановка программы
 
@@ -162,20 +212,134 @@ python sync_main.py
 - Корректно закроет все соединения
 - Сохранит логи
 - Не потеряет файлы в процессе передачи
+- Выведет сообщение о завершении работы
+
+## Запуск как службы (Service)
+
+### Windows (NSSM)
+
+1. Скачайте NSSM (Non-Sucking Service Manager) с https://nssm.cc/download
+
+2. Установите службу:
+```cmd
+nssm install YandexDiskSync "C:\path\to\yadisk-sync.exe"
+nssm set YandexDiskSync AppDirectory "C:\path\to\project"
+nssm set YandexDiskSync DisplayName "Yandex Disk Sync Service"
+nssm set YandexDiskSync Description "Автоматическая синхронизация файлов с Яндекс.Диском"
+nssm set YandexDiskSync Start SERVICE_AUTO_START
+```
+
+3. Запустите службу:
+```cmd
+nssm start YandexDiskSync
+```
+
+4. Управление службой:
+```cmd
+nssm stop YandexDiskSync      # Остановить
+nssm restart YandexDiskSync   # Перезапустить
+nssm remove YandexDiskSync    # Удалить службу
+```
+
+### Linux (systemd)
+
+1. Создайте файл службы `/etc/systemd/system/yadisk-sync.service`:
+```ini
+[Unit]
+Description=Yandex Disk Sync Service
+After=network.target
+
+[Service]
+Type=simple
+User=your-username
+WorkingDirectory=/path/to/project
+ExecStart=/path/to/project/yadisk-sync
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
+```
+
+2. Перезагрузите systemd и запустите службу:
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable yadisk-sync
+sudo systemctl start yadisk-sync
+```
+
+3. Управление службой:
+```bash
+sudo systemctl status yadisk-sync   # Проверить статус
+sudo systemctl stop yadisk-sync     # Остановить
+sudo systemctl restart yadisk-sync  # Перезапустить
+journalctl -u yadisk-sync -f        # Просмотр логов
+```
+
+### macOS (launchd)
+
+1. Создайте файл `~/Library/LaunchAgents/com.yadisk.sync.plist`:
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.yadisk.sync</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>/path/to/project/yadisk-sync</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>/path/to/project</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>/path/to/project/logs/stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>/path/to/project/logs/stderr.log</string>
+</dict>
+</plist>
+```
+
+2. Загрузите и запустите службу:
+```bash
+launchctl load ~/Library/LaunchAgents/com.yadisk.sync.plist
+```
+
+3. Управление службой:
+```bash
+launchctl list | grep yadisk              # Проверить статус
+launchctl unload ~/Library/LaunchAgents/com.yadisk.sync.plist  # Остановить
+```
 
 ## Структура проекта
 
 ```
 .
-├── src/                    # Исходный код
-│   ├── __init__.py
-│   ├── models.py          # Модели данных
-│   └── config_manager.py  # Управление конфигурацией
-├── logs/                   # Логи (создается автоматически)
-├── config.json            # Конфигурация (не в git)
-├── config.example.json    # Пример конфигурации
-├── requirements.txt       # Зависимости Python
-└── README.md             # Документация
+├── cmd/
+│   └── sync/
+│       └── main.go           # Точка входа приложения
+├── internal/
+│   ├── config/
+│   │   └── config.go         # Управление конфигурацией
+│   ├── client/
+│   │   └── yandex_client.go  # Клиент Яндекс.Диск API
+│   ├── monitor/
+│   │   ├── local_monitor.go  # Мониторинг локальных папок
+│   │   └── yandex_monitor.go # Мониторинг Яндекс.Диска
+│   ├── coordinator/
+│   │   └── sync_coordinator.go # Координация передачи файлов
+│   └── logger/
+│       └── logger.go         # Система логирования
+├── logs/                     # Логи (создается автоматически)
+├── config.json              # Конфигурация (не в git)
+├── config.example.json      # Пример конфигурации
+├── go.mod                   # Go модуль
+├── go.sum                   # Зависимости
+└── README.md               # Документация
 ```
 
 ## Устранение неполадок
@@ -246,8 +410,9 @@ python sync_main.py
 - **Причина**: Проблемы с интернет-соединением
 - **Решение**:
   - Проверьте подключение к интернету
-  - Программа автоматически повторит попытку через `retry_delay` секунд
+  - Программа автоматически повторит попытку через `retry_delay` секунд (максимум 3 попытки)
   - Проверьте настройки прокси, если используется
+  - Проверьте, не блокирует ли файрвол доступ к cloud-api.yandex.net
 
 **"File transfer failed after 3 retries"**
 - **Причина**: Постоянные проблемы с передачей файла
@@ -256,10 +421,18 @@ python sync_main.py
   - Проверьте стабильность интернет-соединения
   - Увеличьте `retry_delay` в конфигурации
   - Проверьте логи для деталей ошибки
+  - Таймаут для операций upload/download: 60 секунд
 
 **"Disk quota exceeded"**
 - **Причина**: Недостаточно места на Яндекс.Диске
 - **Решение**: Освободите место на Яндекс.Диске
+
+**"Context deadline exceeded"**
+- **Причина**: Операция заняла слишком много времени
+- **Решение**:
+  - Проверьте скорость интернет-соединения
+  - Для больших файлов это нормально - программа повторит попытку
+  - Убедитесь, что файл не слишком большой для вашего соединения
 
 ### Проблемы с файлами
 
@@ -282,7 +455,11 @@ python sync_main.py
 
 1. **Проверяйте логи**: Файл логов содержит подробную информацию о всех операциях
    ```bash
+   # Windows
    type logs\sync.log
+   
+   # Linux/macOS
+   tail -f logs/sync.log
    ```
 
 2. **Тестируйте с небольшими файлами**: Начните с маленьких текстовых файлов
@@ -290,6 +467,17 @@ python sync_main.py
 3. **Проверяйте пути**: Используйте абсолютные пути для локальных папок
 
 4. **Мониторьте консоль**: Все операции дублируются в консоль в реальном времени
+
+5. **Проверьте версию Go**: Убедитесь, что используется Go 1.19 или выше
+   ```bash
+   go version
+   ```
+
+6. **Проверьте зависимости**: Если возникают проблемы со сборкой
+   ```bash
+   go mod tidy
+   go mod verify
+   ```
 
 ## Безопасность
 
@@ -306,19 +494,37 @@ python sync_main.py
 
 - **Аудит операций**: Все операции логируются для отслеживания действий программы
 
-## Требования
-
-- Python 3.8 или выше
-- Интернет-соединение для доступа к Яндекс.Диску
-- Права на чтение/запись в локальные папки
-- OAuth токен с правами доступа к Яндекс.Диску
-
 ## Зависимости
 
-- `yadisk>=3.0.0` - клиент для Яндекс.Диск REST API
-- `watchdog>=3.0.0` - мониторинг файловой системы
+Программа использует следующие Go библиотеки:
 
-Установка:
+- `github.com/ilyabrin/disk` - клиент для Яндекс.Диск REST API
+- `github.com/fsnotify/fsnotify` - мониторинг файловой системы
+
+Зависимости устанавливаются автоматически при выполнении:
 ```bash
-pip install -r requirements.txt
+go mod download
 ```
+
+## Производительность
+
+- **Обнаружение локальных файлов**: < 1 секунда (мгновенная реакция на события файловой системы)
+- **Обнаружение файлов на Яндекс.Диске**: `check_interval` секунд (по умолчанию 10)
+- **Передача файлов**: зависит от размера файла и скорости интернета
+- **Использование памяти**: минимальное, файлы передаются потоком
+- **Использование CPU**: низкое, основное время - ожидание I/O операций
+- **Таймауты**:
+  - Проверка токена: 30 секунд
+  - Upload/Download файлов: 60 секунд
+  - Другие API операции: 30 секунд
+
+## Лицензия
+
+[Укажите вашу лицензию]
+
+## Поддержка
+
+При возникновении проблем:
+1. Проверьте раздел "Устранение неполадок"
+2. Изучите логи в `logs/sync.log`
+3. Создайте issue в репозитории с описанием проблемы и логами

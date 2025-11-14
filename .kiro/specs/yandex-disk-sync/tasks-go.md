@@ -139,7 +139,12 @@
   - Block main goroutine with select{} until shutdown signal
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 5.1_
 
-- [ ] 9. Create Go module files and documentation
+- [x] 9. Create Go module files and documentation
+
+
+
+
+
   - Create go.mod with module name and Go version (1.19+)
   - Add dependencies: github.com/ilyabrin/disk and github.com/fsnotify/fsnotify
   - Run `go mod tidy` to populate go.sum
