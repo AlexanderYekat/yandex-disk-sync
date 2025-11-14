@@ -47,7 +47,13 @@
   - Implement Close method to properly close log file
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5_
 
-- [ ] 4. Implement local folder monitoring
+- [x] 4. Implement local folder monitoring
+
+
+
+
+
+
   - Create LocalMonitor struct in internal/monitor package using github.com/fsnotify/fsnotify
   - Implement NewLocalMonitor constructor with sync pairs and callback function
   - Implement addRecursive method using filepath.Walk to add all subdirectories to watcher
