@@ -129,7 +129,10 @@
   - Add usage instructions (installation, configuration, running)
   - _Requirements: 3.1_
 
-- [-] 10. Create integration tests
+- [x] 10. Create integration tests
+
+
+
 
 
 

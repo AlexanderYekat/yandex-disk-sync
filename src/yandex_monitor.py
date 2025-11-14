@@ -45,11 +45,16 @@ class YandexMonitor:
         
         # Initialize known files for each folder
         for sync_pair in self.sync_pairs:
+            # Only monitor folders that sync to local
+            if not sync_pair.should_sync_to_local():
+                self.logger.info(f"Skipping Yandex monitoring for {sync_pair.yandex_folder} (direction: {sync_pair.direction})")
+                continue
+            
             try:
                 files = self.client.list_files(sync_pair.yandex_folder)
                 with self._lock:
                     self.known_files[sync_pair.yandex_folder] = set(files)
-                self.logger.info(f"Initialized monitoring for Yandex folder: {sync_pair.yandex_folder} ({len(files)} existing files)")
+                self.logger.info(f"Initialized monitoring for Yandex folder: {sync_pair.yandex_folder} ({len(files)} existing files) -> Local")
             except Exception as e:
                 self.logger.error(f"Failed to initialize monitoring for {sync_pair.yandex_folder}: {str(e)}")
         
@@ -83,13 +88,17 @@ class YandexMonitor:
     def check_folders(self) -> None:
         """Check all Yandex.Disk folders for new files."""
         for sync_pair in self.sync_pairs:
+            # Only check folders that sync to local
+            if not sync_pair.should_sync_to_local():
+                continue
+            
             try:
                 # Get current list of files
                 current_files = set(self.client.list_files(sync_pair.yandex_folder))
                 
                 # Get previously known files
                 with self._lock:
-                    known_files = self.known_files[sync_pair.yandex_folder].copy()
+                    known_files = self.known_files.get(sync_pair.yandex_folder, set()).copy()
                 
                 # Detect new files
                 new_files = current_files - known_files

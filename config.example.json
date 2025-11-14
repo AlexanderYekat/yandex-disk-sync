@@ -3,14 +3,17 @@
   "sync_pairs": [
     {
       "local_folder": "C:/Users/Username/Folder1",
-      "yandex_folder": "/sync/folder1"
+      "yandex_folder": "/sync/folder1",
+      "direction": "to_yandex"
     },
     {
       "local_folder": "C:/Users/Username/Folder2",
-      "yandex_folder": "/sync/folder2"
+      "yandex_folder": "/sync/folder2",
+      "direction": "to_local"
     }
   ],
   "check_interval": 10,
   "retry_delay": 10,
+  "file_stable_time": 10,
   "log_file": "logs/sync.log"
 }

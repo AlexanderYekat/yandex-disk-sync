@@ -10,6 +10,7 @@ from src.yandex_client import YandexClient
 from src.sync_coordinator import SyncCoordinator
 from src.local_monitor import LocalMonitor
 from src.yandex_monitor import YandexMonitor
+from src.file_watcher import FileWatcher
 
 
 class SyncApplication:
@@ -21,6 +22,7 @@ class SyncApplication:
         self.config_manager: Optional[ConfigManager] = None
         self.yandex_client: Optional[YandexClient] = None
         self.sync_coordinator: Optional[SyncCoordinator] = None
+        self.file_watcher: Optional[FileWatcher] = None
         self.local_monitor: Optional[LocalMonitor] = None
         self.yandex_monitor: Optional[YandexMonitor] = None
         self.shutdown_requested = False
@@ -113,6 +115,10 @@ class SyncApplication:
                 retry_delay=retry_delay
             )
             
+            # Initialize file watcher for stability checking
+            file_stable_time = config.get('file_stable_time', 10)
+            self.file_watcher = FileWatcher(file_stable_time, self.logger)
+            
             # Initialize monitors
             check_interval = config.get('check_interval', 10)
             
@@ -120,7 +126,8 @@ class SyncApplication:
             self.local_monitor = LocalMonitor(
                 sync_pairs,
                 lambda local_path, yandex_path: self.sync_coordinator.transfer_to_yandex(local_path, yandex_path),
-                self.logger
+                self.logger,
+                self.file_watcher
             )
             
             # Yandex monitor with callback for yandex-to-local transfers
@@ -147,10 +154,13 @@ class SyncApplication:
     
     def start(self) -> None:
         """Start all monitoring components."""
-        if not self.local_monitor or not self.yandex_monitor:
+        if not self.local_monitor or not self.yandex_monitor or not self.file_watcher:
             raise RuntimeError("Application not initialized. Call initialize() first.")
         
         self.logger.info("Starting monitoring services...")
+        
+        # Start file watcher
+        self.file_watcher.start()
         
         # Start local folder monitoring
         self.local_monitor.start()
@@ -191,6 +201,14 @@ class SyncApplication:
                 self.yandex_monitor.stop()
             except Exception as e:
                 self.logger.error(f"Error stopping Yandex monitor: {str(e)}")
+        
+        # Stop file watcher
+        if self.file_watcher:
+            self.logger.info("Stopping file watcher...")
+            try:
+                self.file_watcher.stop()
+            except Exception as e:
+                self.logger.error(f"Error stopping file watcher: {str(e)}")
         
         # Wait for in-progress transfers to complete
         if self.sync_coordinator:

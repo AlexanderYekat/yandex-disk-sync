@@ -48,7 +48,7 @@ class ConfigManager:
             raise ValueError("Configuration not loaded. Call load_config() first.")
         
         # Check required fields
-        required_fields = ['yandex_token', 'sync_pairs', 'check_interval', 'retry_delay', 'log_file']
+        required_fields = ['yandex_token', 'sync_pairs', 'check_interval', 'retry_delay', 'file_stable_time', 'log_file']
         for field in required_fields:
             if field not in self.config:
                 raise ValueError(f"Missing required field in configuration: {field}")
@@ -82,6 +82,9 @@ class ConfigManager:
         if not isinstance(self.config['retry_delay'], (int, float)) or self.config['retry_delay'] <= 0:
             raise ValueError("retry_delay must be a positive number")
         
+        if not isinstance(self.config['file_stable_time'], (int, float)) or self.config['file_stable_time'] < 0:
+            raise ValueError("file_stable_time must be a non-negative number")
+        
         # Validate log_file
         if not isinstance(self.config['log_file'], str) or not self.config['log_file']:
             raise ValueError("log_file must be a non-empty string")
@@ -101,7 +104,8 @@ class ConfigManager:
         for pair in self.config['sync_pairs']:
             sync_pairs.append(SyncPair(
                 local_folder=pair['local_folder'],
-                yandex_folder=pair['yandex_folder']
+                yandex_folder=pair['yandex_folder'],
+                direction=pair.get('direction', 'both')  # Default to "both" for backward compatibility
             ))
         
         return sync_pairs
@@ -149,3 +153,14 @@ class ConfigManager:
             raise ValueError("Configuration not loaded. Call load_config() first.")
         
         return self.config['log_file']
+    
+    def get_file_stable_time(self) -> int:
+        """Get file stable time from configuration.
+        
+        Returns:
+            int: File stable time in seconds.
+        """
+        if not self.config:
+            raise ValueError("Configuration not loaded. Call load_config() first.")
+        
+        return self.config['file_stable_time']
