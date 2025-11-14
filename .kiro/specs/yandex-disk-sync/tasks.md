@@ -41,7 +41,11 @@
   - Add error handling for network and API errors
   - _Requirements: 1.1, 1.2, 1.5, 2.1, 2.2, 2.5, 3.2, 3.4_
 
-- [ ] 4. Implement file transfer coordination
+- [x] 4. Implement file transfer coordination
+
+
+
+
   - Create SyncCoordinator class to manage transfers
   - Implement transfer_to_yandex method (upload + verify + delete local)
   - Implement transfer_to_local method (download + verify + delete remote)
@@ -51,7 +55,12 @@
   - Log all transfer operations (start, success, failure, deletion)
   - _Requirements: 1.1, 1.2, 1.3, 2.1, 2.2, 2.3, 4.1, 4.2, 4.3, 4.4_
 
-- [ ] 5. Implement local folder monitoring
+- [x] 5. Implement local folder monitoring
+
+
+
+
+
   - Create LocalMonitor class using watchdog library
   - Implement LocalFileHandler extending FileSystemEventHandler
   - Handle on_created events for file creation detection
