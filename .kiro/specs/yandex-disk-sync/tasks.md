@@ -97,7 +97,12 @@
   - Log shutdown message before termination
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5_
 
-- [ ] 8. Create main application entry point
+- [x] 8. Create main application entry point
+
+
+
+
+
   - Create sync_main.py with main() function
   - Load configuration using ConfigManager
   - Initialize SyncLogger with log file from config
@@ -111,7 +116,11 @@
   - Handle startup errors (invalid config, bad token, missing folders)
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 5.1_
 
-- [ ] 9. Create requirements.txt and documentation
+- [x] 9. Create requirements.txt and documentation
+
+
+
+
   - Create requirements.txt with yadisk>=3.0.0 and watchdog>=3.0.0
   - Create README.md with setup instructions
   - Document OAuth token acquisition process (oauth.yandex.ru)
