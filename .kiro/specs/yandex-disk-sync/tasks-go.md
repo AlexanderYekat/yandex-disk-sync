@@ -80,7 +80,13 @@
   - Map Yandex file paths to corresponding local paths based on sync pairs
   - _Requirements: 2.1, 2.4_
 
-- [ ] 6. Implement file transfer coordination
+- [x] 6. Implement file transfer coordination
+
+
+
+
+
+
   - Create SyncCoordinator struct in internal/coordinator package with YandexClient and logger
   - Implement NewSyncCoordinator constructor with retry delay and max retries parameters
   - Implement TransferToYandex method (upload file with context, verify, then delete local)
