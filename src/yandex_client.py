@@ -133,3 +133,15 @@ class YandexClient:
             return []
         except Exception as e:
             return []
+    
+    def close(self) -> None:
+        """Close the Yandex.Disk client and clean up resources.
+        
+        This method closes any open connections and releases resources.
+        """
+        try:
+            if hasattr(self.client, 'close'):
+                self.client.close()
+        except Exception:
+            # Silently ignore errors during cleanup
+            pass
